@@ -43,20 +43,26 @@ void writerThread()
         this_thread::sleep_for(chrono::milliseconds(100));
     }
     
-    done = true; 
+    {
+        lock_guard<mutex> lock(mtx);
+        done = true;
+    }
     cv.notify_all();
 }
 
 void readerThread()
 {
-    while (!done || !buffer.empty()) {
+    while (true) {
         unique_lock<mutex> lock(mtx);
         cv.wait(lock, [] { return !buffer.empty() || done; });
-        if (buffer.empty() && done) break;
+        if (buffer.empty()) break; // writer finished and queue drained
+
         Packet packet = buffer.front();
         buffer.pop();
-        process(packet); // Process the packet
         cout << "Reader: Popped packet " << packet.id << endl;
+        lock.unlock(); // do the work without blocking the writer
+
+        process(packet);
     }
 }
 
